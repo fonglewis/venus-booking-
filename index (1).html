@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<title>匠愛家園場地預訂系統</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 親切、清楚，像櫃台旁貼的預約板
+   IDEA: 一張每日場地時刻板，五欄場地、十格時段
+   PICTURE: 時刻板本身就是主角，空格可點、已訂格寫名字
+   COLOUR and TYPE: 白底深紫墨，五個場地各有一色；Noto Sans TC
+   LAYOUT: 上方日期列，下方時刻板＋右側預訂面板，窄螢幕疊放 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#15121b);--ink:light-dark(#1f1a29,#eee9f5);--mut:light-dark(#6b6478,#a69fb3);--line:light-dark(#e6e1ec,#2e2838);--soft:light-dark(#f6f3f9,#1e1a26);--band:light-dark(#f1ecf7,#2a2336);--bink:light-dark(#3a2d52,#f1ecf8);--bmut:light-dark(#6a5f7c,#c9bfd9);--bline:light-dark(#d9cfe6,#4a3f5c);--acc:light-dark(#2f6df6,#7aa2ff);--warn:light-dark(#c62f2f,#ff7b7b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--band);color:var(--bink);border-bottom:1px solid var(--bline);padding:22px max(4vw,16px) 18px}
+.top-in{max-width:1240px;margin:auto;display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end;justify-content:space-between}
+.top h1{margin:0;font-size:clamp(28px,4vw,40px);line-height:1.05;font-weight:900}
+.top p{margin:6px 0 0;color:var(--bmut);font-size:15px}
+.top p.addr{margin-top:8px;color:var(--bink);font-size:16px;font-weight:500}
+.dnav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dnav button,.dnav input{min-height:44px;border-radius:10px;border:1px solid var(--bline);background:var(--bg);color:var(--ink);padding:0 14px}
+.dnav input{font-size:16px}
+.dnav .wd{font-weight:700;min-width:3.5em;text-align:center}
+.stat{font-size:14px;color:var(--bmut)}.stat b{font-size:22px;color:var(--bink);margin-inline-end:2px}
+</style>
+<header class="top"><div class="top-in">
+  <div>
+    <h1>匠愛家園場地預訂系統</h1>
+    <p class="addr">地址：高雄市岡山區大莊路350號</p>
+    <p>每日 08:00–20:00・每格一小時・點空格即可預訂</p>
+  </div>
+  <div class="dnav">
+    <button id="prev" aria-label="前一天">‹</button>
+    <input type="date" id="date" aria-label="選擇日期">
+    <span class="wd" id="wd"></span>
+    <button id="next" aria-label="後一天">›</button>
+    <button id="today">今天</button>
+  </div>
+  <div class="stat"><b id="sBooked">–</b>已預訂　<b id="sFree">–</b>空檔</div>
+</div></header>
+
+<style>
+.main{max-width:1240px;margin:auto;padding:20px max(4vw,16px) 48px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.notice{grid-column:1/-1;margin:0;padding:10px 14px;border-radius:10px;background:var(--soft);color:var(--mut);font-size:14px}
+.notice:empty{display:none}
+.notice.err{color:var(--warn)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.chip{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--bg);display:inline-flex;align-items:center;gap:8px;font-size:15px}
+.chip i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+table.board{width:100%;border-collapse:separate;border-spacing:4px;min-width:620px}
+.board th{font-size:14px;font-weight:700;padding:8px 6px;border-radius:8px;text-align:center;background:color-mix(in srgb,var(--c) 16%,var(--bg));color:var(--ink);border-bottom:3px solid var(--c)}
+.board th.t{background:none;border:0;width:92px}
+.board td.t{font-size:14px;color:var(--mut);white-space:nowrap;text-align:right;padding-inline-end:6px;position:sticky;left:0;background:var(--bg);z-index:1;font-variant-numeric:tabular-nums}
+.board td.t b{color:var(--ink);font-size:16px}
+.cell{width:100%;min-height:64px;border-radius:10px;border:1px dashed var(--line);background:var(--bg);padding:6px 8px;text-align:left;display:flex;flex-direction:column;justify-content:center;gap:2px;font-size:14px;transition:background .15s}
+.cell.free{color:var(--mut)}
+.cell.free:hover{background:var(--soft);border-color:var(--c)}
+.cell.sel{border:2px solid var(--c);background:color-mix(in srgb,var(--c) 14%,var(--bg));color:var(--ink);font-weight:700}
+.cell.bk{border:0;border-left:5px solid var(--c);background:color-mix(in srgb,var(--c) 22%,var(--bg))}
+.cell.bk .who{font-weight:700;font-size:15px;overflow-wrap:anywhere}
+.cell.bk .cl{font-size:13px;color:var(--mut);overflow-wrap:anywhere}
+.cell.bk.on{outline:3px solid var(--acc)}
+.cell.past{opacity:.45;cursor:default}
+.tag{display:inline-block;font-size:12px;padding:0 6px;border-radius:6px;background:var(--bg);color:var(--mut);width:max-content}
+.tag.ok{color:light-dark(#1d7a3a,#7fd69a)}
+.legend{font-size:13px;color:var(--mut);margin-top:10px}
+</style>
+<main class="main">
+  <p class="notice" id="notice">連線中…</p>
+  <section aria-label="場地時刻板">
+    <div class="chips" id="chips"></div>
+    <div class="scroll"><table class="board" id="board"></table></div>
+    <div class="legend">虛線格＝可預訂（可一次點選多格）；色塊格＝已預訂，點一下可看詳情、標記已清理或取消。</div>
+  </section>
+
+<style>
+.panel{position:sticky;top:16px;border:1px solid var(--line);border-radius:16px;padding:18px;background:var(--bg)}
+@media(max-width:900px){.panel{position:static}}
+.panel h2{margin:0 0 10px;font-size:20px;line-height:1.2}
+.panel .hint{color:var(--mut);font-size:15px;margin:0}
+.picked{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px;padding:0;list-style:none}
+.picked li{font-size:13px;padding:4px 8px;border-radius:8px;background:color-mix(in srgb,var(--c) 18%,var(--bg));border-left:4px solid var(--c);white-space:nowrap}
+label,.lab{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
+.lab small{font-weight:400;color:var(--mut)}
+.pk{display:flex;flex-wrap:wrap;gap:6px}
+.pc{min-height:40px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg);font-size:15px}
+.pc:hover{border-color:var(--acc)}
+.pc[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.pc[aria-pressed=true]::before{content:"✓ "}
+.pkadd{display:flex;gap:6px;margin-top:8px}.pkadd .f{flex:1}
+input.f,textarea.f{width:100%;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);min-height:44px}
+textarea.f{min-height:70px;resize:vertical}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.btn{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--soft);font-weight:500}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.dan{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,var(--line))}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+dl{margin:0;display:grid;grid-template-columns:6em 1fr;gap:6px 10px;font-size:15px}
+dt{color:var(--mut)}dd{margin:0;overflow-wrap:anywhere}
+.msg{margin-top:12px;font-size:14px}
+.msg.err{color:var(--warn)}
+.confirm{margin-top:12px;padding:12px;border-radius:10px;background:color-mix(in srgb,var(--warn) 10%,var(--bg));font-size:15px}
+.req{color:var(--warn)}
+</style>
+  <aside class="panel" id="panel" aria-live="polite"></aside>
+</main>
+
+<script>
+{
+const VENUES=[
+  {k:'cafe',n:'咖啡廳',c:'#8a5a3b'},
+  {k:'icepop',n:'冰棒工房',c:'#1aa6a0'},
+  {k:'eggroll',n:'蛋捲工房',c:'#e0a516'},
+  {k:'craft',n:'手作工房',c:'#ec6a2e'},
+  {k:'church',n:'教堂',c:'#7b5cd6'}];
+const HOURS=[8,9,10,11,12,13,14,15,16,17,18,19];
+const PEOPLE=['Lewis Fong','Waisa Cheung','Joyce','Natalie','孔牧師','敏琪師母','雅珍','士哲','智者','佳靜'];
+const splitNames=s=>String(s||'').split(/[、,，]/).map(x=>x.trim()).filter(Boolean);
+const REASONS=['蛋捲製作','冰棒製作','冰淇淋製作','雪Q餅製作','鵝油辣椒醬製作','黑糖磚製作','清潔液製作','同工會議','短宣隊'];
+const picks={who:[],cl:[],ewho:[],ecl:[],rs:[],ers:[]};
+const isR=f=>f==='rs'||f==='ers';
+let draftNote='',editNote='';
+function pickerHTML(f){
+  const P=isR(f)?REASONS:PEOPLE,arr=picks[f],all=[...P,...arr.filter(n=>!P.includes(n))];
+  return `<div class="pk" data-pk="${f}">`+all.map(n=>`<button type="button" class="pc" data-pn="${esc(n)}" aria-pressed="${arr.includes(n)}">${esc(n)}</button>`).join('')+
+    `</div><div class="pkadd"><input class="f" data-pkin="${f}" placeholder="${isR(f)?'其他原因（自由填上）':'其他名字（自由填上）'}" aria-label="${isR(f)?'自由填上其他原因':'自由填上其他名字'}"><button type="button" class="btn" data-pkadd="${f}">加入</button></div>`;
+}
+function addCustom(f){
+  const inp=document.querySelector(`[data-pkin="${f}"]`);if(!inp)return;
+  const box=document.querySelector(`[data-pk="${f}"]`);
+  for(const n of splitNames(inp.value)){
+    if(!picks[f].includes(n))picks[f].push(n);
+    let b=[...box.querySelectorAll('.pc')].find(x=>x.dataset.pn===n);
+    if(!b){b=document.createElement('button');b.type='button';b.className='pc';b.dataset.pn=n;b.textContent=n;box.appendChild(b)}
+    b.setAttribute('aria-pressed','true');
+  }
+  inp.value='';inp.focus();
+}
+const WD=['週日','週一','週二','週三','週四','週五','週六'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
+const slot=h=>pad(h)+':00–'+pad(h+1)+':00';
+const vOf=k=>VENUES.find(v=>v.k===k);
+const key=(d,v,h)=>d+'_'+v+'_'+pad(h);
+
+let date=ymd(new Date()), filter='all', sel=new Set(), bookings={}, openKey=null, confirmDel=false;
+let canWrite=true, ready=false, pinRequired=false, pin='', busy=false, flash='', lastJson='', reqId=0;
+// ▼▼▼ 把下面引號內換成你的 Google Apps Script「網頁應用程式網址」（結尾是 /exec）▼▼▼
+const API_URL='';
+// ▲▲▲
+const call=async(fn,...args)=>{
+  if(!API_URL)throw new Error('尚未設定 API_URL，請在 index.html 填上 Apps Script 網址');
+  const r=await fetch(API_URL,{method:'POST',body:JSON.stringify({fn,args})});
+  if(!r.ok)throw new Error('連線失敗（'+r.status+'）');
+  const j=await r.json();if(!j.ok)throw new Error(j.error||'錯誤');return j.data;
+};
+const errMsg=e=>(e&&e.message?e.message:String(e||'錯誤')).replace(/^Exception:\s*/,'');
+try{pin=sessionStorage.getItem('vb-pin')||''}catch(e){}
+try{const f=localStorage.getItem('vb-filter');if(f)filter=f}catch(e){}
+
+function isPast(h){const now=new Date();const t=ymd(now);return date<t||(date===t&&h<now.getHours())}
+function note(t,err){const n=$('notice');n.textContent=t||'';n.classList.toggle('err',!!err)}
+
+function renderChips(){
+  $('chips').innerHTML=[{k:'all',n:'全部場地',c:'var(--ink)'},...VENUES].map(v=>
+    `<button class="chip" data-f="${v.k}" style="--c:${v.c}" aria-pressed="${filter===v.k}">${v.k==='all'?'':'<i></i>'}${v.n}</button>`).join('');
+}
+function renderBoard(){
+  const vs=filter==='all'?VENUES:VENUES.filter(v=>v.k===filter);
+  let h='<thead><tr><th class="t"></th>'+vs.map(v=>`<th style="--c:${v.c}">${v.n}</th>`).join('')+'</tr></thead><tbody>';
+  for(const hr of HOURS){
+    h+=`<tr><td class="t"><b>${pad(hr)}:00</b><br>–${pad(hr+1)}:00</td>`;
+    for(const v of vs){
+      const k=key(date,v.k,hr), b=bookings[k];
+      if(b){
+        h+=`<td><button class="cell bk${openKey===k?' on':''}" data-k="${k}" style="--c:${v.c}"><span class="who">${esc(b.booker)}</span>${b.cleaner?`<span class="cl">場地負責：${esc(b.cleaner)}</span>`:''}${b.reason?`<span class="cl">用途：${esc(b.reason)}</span>`:''}<span class="tag${b.cleaned?' ok':''}">${b.cleaned?'✓ 已清理':'未清理'}</span></button></td>`;
+      }else if(isPast(hr)){
+        h+=`<td><button class="cell free past" disabled style="--c:${v.c}" aria-label="${v.n} ${slot(hr)} 已過">—</button></td>`;
+      }else{
+        const s=sel.has(k);
+        h+=`<td><button class="cell free${s?' sel':''}" data-k="${k}" style="--c:${v.c}" aria-pressed="${s}" aria-label="${v.n} ${slot(hr)} ${s?'已選':'可預訂'}">${s?'✓ 已選':'可預訂'}</button></td>`;
+      }
+    }
+    h+='</tr>';
+  }
+  $('board').innerHTML=h+'</tbody>';
+  const n=Object.keys(bookings).length;
+  $('sBooked').textContent=n;$('sFree').textContent=HOURS.length*VENUES.length-n;
+  $('wd').textContent=WD[parse(date).getDay()];
+}
+function renderPanel(){
+  const p=$('panel');
+  if(openKey&&bookings[openKey]){
+    const b=bookings[openKey],v=vOf(b.venue);
+    p.innerHTML=`<h2>${esc(v?v.n:b.venue)}・${slot(b.hour)}</h2>
+      <dl><dt>日期</dt><dd>${esc(b.date)}（${WD[parse(b.date).getDay()]}）</dd>
+      <dt>預訂者</dt><dd>${esc(b.booker)}</dd>
+      <dt>場地負責人</dt><dd>${b.cleaner?esc(b.cleaner):'（未填）'}</dd>
+      ${b.reason?`<dt>用途</dt><dd>${esc(b.reason)}</dd>`:''}
+      <dt>清場狀態</dt><dd>${b.cleaned?'✓ 已清理':'未清理'}</dd></dl>
+      ${canWrite?`<div class="lab">修改預訂者 <small>（可選多人）</small></div>${pickerHTML('ewho')}
+      <div class="lab">修改場地負責人 <small>（可選多人，可不填）</small></div>${pickerHTML('ecl')}
+      <div class="lab">修改備註／用途 <small>（可選多項）</small></div>${pickerHTML('ers')}
+      <label for="eNote">其他補充</label><textarea class="f" id="eNote">${esc(editNote)}</textarea>`:(b.note?`<p class="hint" style="margin-top:10px">其他補充：${esc(b.note)}</p>`:'')}
+      ${pinRequired?`<label for="ePin">管理密碼 <small style="font-weight:400;color:var(--mut)">（修改、清場、取消都需要）</small></label><input class="f" id="ePin" type="password" autocomplete="off" value="${esc(pin)}">`:''}
+      <div class="btns">
+        <button class="btn pri" id="bSave" ${canWrite?'':'disabled'}>儲存修改</button>
+        <button class="btn" id="bClean" ${canWrite?'':'disabled'}>${b.cleaned?'改回未清理':'標記已清理'}</button>
+        <button class="btn dan" id="bDel" ${canWrite?'':'disabled'}>取消預訂</button>
+        <button class="btn" id="bClose">關閉</button>
+      </div>
+      ${confirmDel?`<div class="confirm">確定取消這個時段的預訂？<div class="btns"><button class="btn dan" id="bDelYes">確定取消</button><button class="btn" id="bDelNo">不要</button></div></div>`:''}
+      <div class="msg" id="msg">${esc(flash)}</div>`;
+    return;
+  }
+  if(sel.size){
+    const list=[...sel].sort().map(k=>{const[,vk,h]=k.split('_');const v=vOf(vk);return `<li style="--c:${v.c}">${v.n} ${slot(+h)}</li>`}).join('');
+    p.innerHTML=`<h2>預訂 ${sel.size} 個時段</h2>
+      <p class="hint" style="margin-bottom:8px">${esc(date)}（${WD[parse(date).getDay()]}）</p>
+      <ul class="picked">${list}</ul>
+      <form id="fBook">
+        <div class="lab">預訂者 <span class="req">*</span> <small>（點名字選取，可選多人）</small></div>${pickerHTML('who')}
+        <div class="lab">完結後場地負責人 <small>（可選多人，可不填）</small></div>${pickerHTML('cl')}
+        <div class="lab">備註／用途 <small>（可選多項，可不填）</small></div>${pickerHTML('rs')}
+        <label for="fNote">其他補充 <small style="font-weight:400;color:var(--mut)">（人數等，可不填）</small></label><textarea class="f" id="fNote">${esc(draftNote)}</textarea>
+        <div class="btns"><button class="btn pri" type="submit" ${busy||!ready?'disabled':''}>${busy?'預訂中…':'確認預訂'}</button><button class="btn" type="button" id="bClear">清除選取</button></div>
+      </form><div class="msg" id="msg">${esc(flash)}</div>`;
+    return;
+  }
+  p.innerHTML=`<h2>如何預訂</h2>
+    <p class="hint">1. 在上方選日期<br>2. 點時刻板上的空格（可多選，連續幾小時就點幾格）<br>3. 揀選預訂者（場地負責人可不填），按「確認預訂」</p>
+    <div class="msg${flash.startsWith('⚠')?' err':''}" id="msg">${esc(flash)}</div>`;
+}
+function render(){renderChips();renderBoard();renderPanel()}
+
+async function load(quiet){
+  const id=++reqId,d=date;
+  if(!quiet)note('載入中…');
+  try{
+    const r=await call('getBookings',d);
+    if(id!==reqId||d!==date)return;
+    pinRequired=!!r.pinRequired;ready=true;
+    const js=JSON.stringify(r.rows);
+    note('');
+    if(quiet&&js===lastJson)return;
+    lastJson=js;const m={};r.rows.forEach(x=>{m[x.key]=x});bookings=m;
+    for(const k of [...sel])if(bookings[k])sel.delete(k);
+    if(openKey&&!bookings[openKey]){openKey=null;confirmDel=false}
+    quiet?renderBoard():render();
+  }catch(e){if(id===reqId)note('讀取預訂資料失敗：'+errMsg(e),true)}
+}
+function setDate(d){date=d;$('date').value=d;sel.clear();openKey=null;confirmDel=false;flash='';bookings={};lastJson='';render();load()}
+
+async function book(e){
+  e.preventDefault();
+  addCustom('who');addCustom('cl');addCustom('rs');
+  const RS=[...picks.rs],W=[...picks.who],C=[...picks.cl],who=W.join('、'),cl=C.join('、'),nt=draftNote.trim();
+  if(!W.length){flash='⚠ 請選擇至少一位預訂者';renderPanel();return}
+  busy=true;flash='';renderPanel();
+  let ok=[],bad=[...sel];
+  try{const r=await call('book',{date,slots:[...sel].sort(),bookers:W,managers:C,reasons:RS,note:nt});ok=r.ok;bad=r.bad}
+  catch(e){flash='⚠ '+errMsg(e);busy=false;renderPanel();return}
+  busy=false;sel.clear();if(ok.length){draftNote='';picks.rs=[]}
+  const nm=k=>{const[,vk,h]=k.split('_');return vOf(vk).n+' '+slot(+h)};
+  flash=(ok.length?`✓ 已預訂 ${ok.length} 個時段。`:'')+(bad.length?`⚠ 以下時段未能預訂（可能剛被別人訂走）：${bad.map(nm).join('、')}`:'');
+  lastJson='';await load(true);render();
+}
+function getPin(){const el=$('ePin');if(el){pin=el.value.trim();try{sessionStorage.setItem('vb-pin',pin)}catch(e){}}return pin}
+async function act(fn,args,done){busy=true;try{await call(fn,...args,getPin());flash=done;lastJson='';await load(true)}catch(e){flash='⚠ '+errMsg(e)}busy=false;renderPanel();return flash.startsWith('✓')}
+
+document.addEventListener('click',ev=>{
+  const t=ev.target.closest('button');if(!t)return;
+  if(t.dataset.pn!==undefined){
+    const f=t.closest('[data-pk]').dataset.pk,n=t.dataset.pn,a=picks[f],i=a.indexOf(n);
+    i>=0?a.splice(i,1):a.push(n);t.setAttribute('aria-pressed',String(i<0));return;
+  }
+  if(t.dataset.pkadd){addCustom(t.dataset.pkadd);return}
+  if(t.dataset.f){filter=t.dataset.f;try{localStorage.setItem('vb-filter',filter)}catch(e){}render();return}
+  if(t.dataset.k){
+    const k=t.dataset.k;flash='';confirmDel=false;
+    if(bookings[k]){
+      openKey=openKey===k?null:k;
+      if(openKey){const b=bookings[k];picks.ewho=Array.isArray(b.bookers)?[...b.bookers]:splitNames(b.booker);picks.ecl=Array.isArray(b.cleaners)?[...b.cleaners]:splitNames(b.cleaner);picks.ers=Array.isArray(b.reasons)?[...b.reasons]:splitNames(b.reason);editNote=b.note||''}
+    }
+    else{openKey=null;sel.has(k)?sel.delete(k):sel.add(k)}
+    render();return;
+  }
+  const ref=openKey&&bookings[openKey]?openKey:null;
+  switch(t.id){
+    case'prev':{const d=parse(date);d.setDate(d.getDate()-1);setDate(ymd(d));break}
+    case'next':{const d=parse(date);d.setDate(d.getDate()+1);setDate(ymd(d));break}
+    case'today':setDate(ymd(new Date()));break;
+    case'bClear':sel.clear();flash='';render();break;
+    case'bClose':openKey=null;confirmDel=false;flash='';render();break;
+    case'bSave':if(ref){
+      addCustom('ewho');addCustom('ecl');addCustom('ers');
+      if(!picks.ewho.length){flash='⚠ 請選擇至少一位預訂者';renderPanel();break}
+      const W=[...picks.ewho],C=[...picks.ecl],RS=[...picks.ers];
+      act('updateBooking',[ref,{bookers:W,managers:C,reasons:RS,note:editNote.trim()}],'✓ 已儲存');
+    }break;
+    case'bClean':if(ref)act('setCleaned',[ref,!bookings[openKey].cleaned],'✓ 已更新清場狀態');break;
+    case'bDel':confirmDel=true;renderPanel();break;
+    case'bDelNo':confirmDel=false;renderPanel();break;
+    case'bDelYes':if(ref){act('cancelBooking',[ref],'✓ 已取消預訂').then(ok=>{if(ok){openKey=null;confirmDel=false;render()}})}break;
+  }
+});
+document.addEventListener('submit',ev=>{if(ev.target.id==='fBook')book(ev)});
+document.addEventListener('input',ev=>{const t=ev.target;if(t.id==='fNote')draftNote=t.value;else if(t.id==='eNote')editNote=t.value;else if(t.id==='ePin')pin=t.value});
+document.addEventListener('keydown',ev=>{const f=ev.target.dataset&&ev.target.dataset.pkin;if(f&&ev.key==='Enter'&&!ev.isComposing){ev.preventDefault();addCustom(f)}});
+$('date').addEventListener('change',e=>{if(e.target.value)setDate(e.target.value)});
+
+$('date').value=date;render();load();
+setInterval(()=>{if(!document.hidden&&!busy)load(true)},30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load(true)});
+}
+</script>
+</body>
+</html>
